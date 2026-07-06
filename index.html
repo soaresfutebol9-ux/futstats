@@ -7013,6 +7013,10 @@ window._selecionarGrupoModal = async function(gid){
   if(gid === groupId) return; // já está nesse grupo
   if(unsubGroup){unsubGroup();unsubGroup=null;}
   groupId=null;gd=null;window._gdRef=null;
+  // Limpa alertas "!" de conquistas do grupo anterior imediatamente
+  // (serão recalculados para o novo grupo pelo _cqInitAlerts em loadGroup)
+  if(window._cqPendingAlerts){ window._cqPendingAlerts.clear(); }
+  if(typeof _cqUpdateAlertBadges === 'function') _cqUpdateAlertBadges();
   await loadGroup(gid);
 };
 
@@ -8146,15 +8150,32 @@ window.saveEdit=async()=>{
 window.savePenMap=async(partida, pontos)=>{
   // Exposta para o script do mapa — tem acesso direto ao db, doc, updateDoc do escopo principal
   try{
-    if(!gd||!gd.matches||!groupId) return false;
-    let idx = gd.matches.findIndex(m=>m.uid===partida.uid && m.ts===partida.ts);
-    if(idx<0) idx = gd.matches.findIndex(m=>m.uid===partida.uid && Math.abs((m.ts||0)-(partida.ts||0))<5000);
-    if(idx<0) return false;
-    const matches = gd.matches.map((m,i)=> i===idx ? {...m, penMap: pontos} : m);
-    await updateDoc(doc(db,'groups',groupId), {matches});
-    gd.matches = matches;
-    window._gdRef = gd;
-    return true;
+    if(!gd||!groupId) return false;
+    const bate = m => m.uid===partida.uid && (m.ts===partida.ts || Math.abs((m.ts||0)-(partida.ts||0))<5000);
+    // Tenta primeiro no mês corrente (gd.matches)
+    let idx = (gd.matches||[]).findIndex(bate);
+    if(idx>=0){
+      const matches = gd.matches.map((m,i)=> i===idx ? {...m, penMap: pontos} : m);
+      await updateDoc(doc(db,'groups',groupId), {matches});
+      gd.matches = matches;
+      window._gdRef = gd;
+      return true;
+    }
+    // Não achou no mês corrente: procura nos meses arquivados (gd.historico)
+    const hist = gd.historico||{};
+    for(const mesKey of Object.keys(hist)){
+      const arr = hist[mesKey].matches||[];
+      const hIdx = arr.findIndex(bate);
+      if(hIdx>=0){
+        const novoArr = arr.map((m,i)=> i===hIdx ? {...m, penMap: pontos} : m);
+        const novoHistorico = {...gd.historico, [mesKey]: {...hist[mesKey], matches: novoArr}};
+        await updateDoc(doc(db,'groups',groupId), {historico: novoHistorico});
+        gd.historico = novoHistorico;
+        window._gdRef = gd;
+        return true;
+      }
+    }
+    return false;
   }catch(e){ console.warn('savePenMap error',e); return false; }
 };
 window.deleteMatch=async gi=>{
@@ -14698,6 +14719,10 @@ window._cqInitAlerts = async function(){
   try {
     const uid = window._currentUserUid;
     if(!uid) return;
+    // Limpa alertas pendentes de qualquer grupo anterior antes de recalcular
+    // para o grupo atual — evita que o "!" fique preso após trocar de grupo.
+    window._cqPendingAlerts.clear();
+    _cqUpdateAlertBadges();
     const snap = await window._db_getDoc(window._db_doc('users', uid));
     if(!snap || !snap.exists()) return;
     const gid = window._groupId || '';
@@ -15854,14 +15879,24 @@ function _renderCraqueModalContent(){
     if(!hist.length){
       body.innerHTML = '<div class="craque-hist-empty">Nenhum craque registrado ainda.<br>O histórico é gravado automaticamente<br>ao final de cada semana.</div>';
     } else {
-      // Agrupa por mês da SEGUNDA-FEIRA (início da semana)
+      // Agrupa por mês (critério: maioria dos dias da semana)
       const meses = {};
       const mesesOrdem = [];
       const MESES_PT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
       hist.forEach(c => {
-        // Usa weekStart (segunda-feira) para determinar o mês
+        // Usa o mês que contém a MAIORIA dos dias da semana (seg a dom).
+        // Se a semana estiver dividida entre dois meses, o mês com mais dias "ganha".
         const ws = c.weekStart || c.key || '';
-        const d = ws ? new Date(ws + 'T00:00:00') : null;
+        const we = c.weekEnd || '';
+        const dStart = ws ? new Date(ws + 'T00:00:00') : null;
+        const dEnd = we ? new Date(we + 'T00:00:00') : dStart;
+        let d = dStart;
+        if(dStart && dEnd && (dStart.getMonth() !== dEnd.getMonth() || dStart.getFullYear() !== dEnd.getFullYear())){
+          const daysInStartMonth = new Date(dStart.getFullYear(), dStart.getMonth()+1, 0).getDate();
+          const diasNoMesInicio = daysInStartMonth - dStart.getDate() + 1;
+          const diasNoMesFim = dEnd.getDate();
+          d = diasNoMesFim > diasNoMesInicio ? dEnd : dStart;
+        }
         const mesKey = d ? `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` : 'sem-data';
         const mesLabel = d ? `${MESES_PT[d.getMonth()]} ${d.getFullYear()}` : 'Sem data';
         if(!meses[mesKey]){
@@ -16701,12 +16736,18 @@ document.addEventListener('touchstart', e => {
   };
 
   function _getPontos(){
-    const gd=_gd(); if(!gd||!gd.matches) return [];
-    return gd.matches.flatMap(m=>{
+    const gd=_gd(); if(!gd) return [];
+    // Junta gd.matches (mês corrente) e gd.historico (meses arquivados) —
+    // senão o mapa perde os pênaltis de meses anteriores assim que o mês vira.
+    const membros = gd.members||[];
+    const extrai = (matches) => (matches||[]).flatMap(m=>{
       if(!m.penMap||!m.penMap.length) return [];
-      const player = (gd.members||[]).find(mb=>mb.uid===m.uid);
+      const player = membros.find(mb=>mb.uid===m.uid);
       return m.penMap.map((p,i)=>({...p, uid:m.uid, name:m.player||player?.name||'?', date:m.date, _ts:m.ts, _idx:i}));
     });
+    let todos = extrai(gd.matches);
+    Object.values(gd.historico||{}).forEach(h=>{ todos = todos.concat(extrai(h.matches)); });
+    return todos;
   }
 
   function _getMapaData(){
@@ -16775,7 +16816,19 @@ document.addEventListener('touchstart', e => {
   window.saveEditPenMapa = async function(){
     if(!_editMode || !_editPontos) return;
     const gd=_gd();
-    if(!gd||!gd.matches) return;
+    if(!gd) return;
+    // Localiza a partida original tanto no mês corrente (gd.matches) quanto
+    // nos meses arquivados (gd.historico) — o mapa pode incluir pênaltis antigos.
+    const acharPartida = (uid, ts) => {
+      const bate = m => m.uid===uid && m.ts===ts;
+      const atual = (gd.matches||[]).find(bate);
+      if(atual) return atual;
+      for(const h of Object.values(gd.historico||{})){
+        const found = (h.matches||[]).find(bate);
+        if(found) return found;
+      }
+      return null;
+    };
     // Agrupa os pontos editados por partida de origem (_ts), preservando _idx original
     const porPartida = new Map(); // ts -> array de pontos (ou null nos índices excluídos)
     _editPontos.forEach(p=>{
@@ -16785,7 +16838,7 @@ document.addEventListener('touchstart', e => {
 
     let okTudo = true;
     for(const [ts, pontosDaPartida] of porPartida.entries()){
-      const m = gd.matches.find(mm=>mm.uid===_mapaFiltroUid && mm.ts===ts);
+      const m = acharPartida(_mapaFiltroUid, ts);
       if(!m) { okTudo=false; continue; }
       // Reconstrói o penMap completo dessa partida: começa do array original e aplica updates/remoções
       const novoPenMap = (m.penMap||[]).map((orig,i)=>{
