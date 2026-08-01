@@ -7028,43 +7028,55 @@ const _splashTimeout = setTimeout(()=>{
 
 onAuthStateChanged(auth,async user=>{
   clearTimeout(_splashTimeout);
-  if(user){
-    currentUser=user;
-    const snap=await getDoc(doc(db,'users',user.uid));
-    if(snap.exists()){
-      myProfile=snap.data();
-      if(!myProfile.photo&&user.photoURL){myProfile.photo=user.photoURL;await updateDoc(doc(db,'users',user.uid),{photo:user.photoURL});}
-      if(!myProfile.displayName&&user.displayName){myProfile.displayName=user.displayName;await updateDoc(doc(db,'users',user.uid),{displayName:user.displayName});}
-      // Migração: groupId (string) → groupIds (array)
-      if(myProfile.groupId&&!myProfile.groupIds){
-        const migIds=[myProfile.groupId];
-        await updateDoc(doc(db,'users',user.uid),{groupIds:migIds,groupId:''});
-        myProfile.groupIds=migIds;myProfile.groupId='';
+  try{
+    if(user){
+      currentUser=user;
+      const snap=await getDoc(doc(db,'users',user.uid));
+      if(snap.exists()){
+        myProfile=snap.data();
+        if(!myProfile.photo&&user.photoURL){myProfile.photo=user.photoURL;await updateDoc(doc(db,'users',user.uid),{photo:user.photoURL});}
+        if(!myProfile.displayName&&user.displayName){myProfile.displayName=user.displayName;await updateDoc(doc(db,'users',user.uid),{displayName:user.displayName});}
+        // Migração: groupId (string) → groupIds (array)
+        if(myProfile.groupId&&!myProfile.groupIds){
+          const migIds=[myProfile.groupId];
+          await updateDoc(doc(db,'users',user.uid),{groupIds:migIds,groupId:''});
+          myProfile.groupIds=migIds;myProfile.groupId='';
+        }
+        if(!myProfile.groupIds){myProfile.groupIds=[];}
+        // Migração: usuários sem futId recebem um gerado agora
+        if(!myProfile.futId){
+          try{ myProfile.futId=await _registrarFutId(user.uid); }catch(e){}
+        }
+      }else{
+        myProfile={displayName:user.displayName||user.email,email:user.email,photo:user.photoURL||'',groupId:'',groupIds:[]};
+        await setDoc(doc(db,'users',user.uid),{...myProfile,createdAt:serverTimestamp()});
       }
-      if(!myProfile.groupIds){myProfile.groupIds=[];}
-      // Migração: usuários sem futId recebem um gerado agora
-      if(!myProfile.futId){
-        try{ myProfile.futId=await _registrarFutId(user.uid); }catch(e){}
+      // Auto-carregar último grupo visitado
+      const lastGid = localStorage.getItem('futstats-last-group');
+      const ids = myProfile.groupIds || [];
+      if(lastGid && ids.includes(lastGid)){
+        await loadGroup(lastGid);
+      } else if(ids.length === 1){
+        await loadGroup(ids[0]);
+      } else {
+        enterGroupSelect();
       }
     }else{
-      myProfile={displayName:user.displayName||user.email,email:user.email,photo:user.photoURL||'',groupId:'',groupIds:[]};
-      await setDoc(doc(db,'users',user.uid),{...myProfile,createdAt:serverTimestamp()});
+      currentUser=null;myProfile=null;gd=null;groupId=null;window._gdRef=null;
+      if(unsubGroup){unsubGroup();unsubGroup=null;}
+      showScr('sl');setBtn('btn-login',false,'Entrar');setBtn('btn-register',false,'Criar conta');
+      const btn=$('btn-google');if(btn){btn.disabled=false;btn.innerHTML=googleIconHTML;}
     }
-    // Auto-carregar último grupo visitado
-    const lastGid = localStorage.getItem('futstats-last-group');
-    const ids = myProfile.groupIds || [];
-    if(lastGid && ids.includes(lastGid)){
-      await loadGroup(lastGid);
-    } else if(ids.length === 1){
-      await loadGroup(ids[0]);
-    } else {
-      enterGroupSelect();
-    }
-  }else{
-    currentUser=null;myProfile=null;gd=null;groupId=null;window._gdRef=null;
-    if(unsubGroup){unsubGroup();unsubGroup=null;}
-    showScr('sl');setBtn('btn-login',false,'Entrar');setBtn('btn-register',false,'Criar conta');
+  }catch(e){
+    // Rede de segurança: se qualquer etapa acima falhar (ex: regra do Firestore
+    // bloqueando leitura), garante que a splash nunca fique travada em "CARREGANDO".
+    console.error('Erro ao iniciar sessão:',e);
+    const sp=document.getElementById('splash');
+    if(sp) sp.classList.add('hide');
+    showScr('sl');
+    setBtn('btn-login',false,'Entrar');setBtn('btn-register',false,'Criar conta');
     const btn=$('btn-google');if(btn){btn.disabled=false;btn.innerHTML=googleIconHTML;}
+    if(typeof _showSimpleToast==='function') _showSimpleToast('Erro ao carregar seus dados. Tente entrar novamente.');
   }
 });
 
