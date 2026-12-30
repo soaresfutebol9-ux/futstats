@@ -18884,6 +18884,138 @@ window._cfgRemoverMembro = async function() {
   }
 })();
 </script>
+<!-- FUTSTATS DESIGN SYSTEM REFRESH — camada visual, sem alterar a lógica do app -->
+<style id="futstats-design-system-v2">
+:root{
+  color-scheme:light;
+  --bg:#f3f6f8;
+  --bg2:#ffffff;
+  --bg3:#f7f9fa;
+  --bg4:#edf2f1;
+  --bo:rgba(18,35,31,.075);
+  --bo2:rgba(18,35,31,.12);
+  --bo3:rgba(18,35,31,.2);
+  --tx:#14211e;
+  --tx2:#52645e;
+  --tx3:#84938e;
+  --ac:#14211e;
+  --g:#16a36a;
+  --gd:#087b4b;
+  --gl:rgba(22,163,106,.11);
+  --gt:#086b43;
+  --am:#c58a25;
+  --re:#d94d62;
+  --rl2:rgba(217,77,98,.1);
+  --rt:#a72f45;
+  --r:14px;
+  --rl:20px;
+  --shadow:0 16px 44px rgba(20,40,33,.10);
+  --shadow-card:0 5px 18px rgba(20,40,33,.055),0 1px 3px rgba(20,40,33,.035);
+  --ah-bg:rgba(255,255,255,.92);
+  --bn-bg:rgba(255,255,255,.96);
+  --auth-card-bg:rgba(255,255,255,.96);
+  --grad-green:linear-gradient(135deg,#21b879 0%,#0c9259 100%);
+  --glow-green:0 8px 22px rgba(22,163,106,.18);
+  --glow-card:0 5px 18px rgba(20,40,33,.055),0 1px 3px rgba(20,40,33,.035);
+}
+html,body{background:var(--bg);color:var(--tx)}
+body{font-family:'DM Sans',system-ui,sans-serif;letter-spacing:-.01em}
+body::before{background:radial-gradient(ellipse 90% 55% at 50% -12%,rgba(22,163,106,.075),transparent 72%)}
+body::after{opacity:.012}
+button,input,select,textarea{font:inherit}
+button{ -webkit-tap-highlight-color:transparent }
+:focus-visible{outline:3px solid rgba(22,163,106,.32);outline-offset:2px}
+
+/* Autenticação e entrada */
+#sl{background:linear-gradient(180deg,#f7faf8 0%,#eef3f1 100%)}
+#sl::before{background:radial-gradient(ellipse 75% 48% at 50% 0%,rgba(22,163,106,.12),transparent 68%),radial-gradient(ellipse 55% 38% at 8% 90%,rgba(70,130,110,.055),transparent 65%)}
+#sl::after{background:radial-gradient(ellipse at center,rgba(22,163,106,.08),transparent 70%)}
+.auth-logo{letter-spacing:-2.5px}
+.auth-logo span{color:var(--g)}
+.auth-tagline{color:#7d8d87;letter-spacing:.12em}
+.auth-card{border:1px solid rgba(24,53,42,.09);border-radius:26px;background:rgba(255,255,255,.94);box-shadow:0 24px 70px rgba(25,55,43,.11);padding:clamp(1.25rem,5vw,2rem)}
+.auth-tabs{background:#f0f4f2;border:1px solid rgba(24,53,42,.06);border-radius:13px}
+.auth-tab{border-radius:10px}
+.ig label{color:#687a73;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;letter-spacing:.075em}
+.ig input,.ig select{background:#f7f9f8;border:1px solid #e2eae6;border-radius:12px;color:#14211e;min-height:48px;padding:13px 14px}
+.ig input:focus,.ig select:focus{background:#fff;border-color:var(--g);box-shadow:0 0 0 4px rgba(22,163,106,.10)}
+.ig input::placeholder{color:#a1ada8}
+.btn-google{border:1px solid #e4eae7;border-radius:12px;box-shadow:0 2px 8px rgba(20,40,33,.05)}
+.auth-footer{font-family:'DM Sans',sans-serif;color:#84938e}
+
+/* Cabeçalho e navegação */
+.ah{background:var(--ah-bg);border-bottom:1px solid var(--bo);box-shadow:0 3px 14px rgba(20,40,33,.035);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.ah-logo{filter:none}
+.ah-logo .ahl-char{color:#1a2a24;text-shadow:none}
+.ah-logo .ahl-char.g{color:var(--g)}
+.ah-name{color:var(--tx2)}
+.notif-btn{background:#f2f6f4;border-color:#e3ebe6}
+.ac{padding:1.1rem clamp(.85rem,3vw,1.25rem) 1.5rem;scrollbar-width:thin;scrollbar-color:rgba(95,125,110,.25) transparent}
+.bn{background:var(--bn-bg);border-top:1px solid rgba(20,40,33,.09);box-shadow:0 -8px 28px rgba(20,40,33,.055);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.ni{color:#84938e;font-weight:650;gap:5px;padding-top:10px}
+.ni svg{width:22px;height:22px}
+.ni.active{color:var(--g)}
+.bn-indicator{background:var(--g)}
+
+/* Superfícies, cards e hierarquia */
+.card,.sg-card,.rec-card,.ri,.podium-item,.craque-banner{border-color:var(--bo);box-shadow:var(--shadow-card)}
+.card{background:var(--bg2);border-radius:19px;padding:1.05rem 1.1rem}
+.card::before{background:linear-gradient(135deg,rgba(22,163,106,.025),transparent 55%)}
+.card:hover{box-shadow:0 9px 26px rgba(20,40,33,.085);border-color:rgba(22,163,106,.2)}
+.stit,.rst{font-family:'Manrope','DM Sans',sans-serif;font-weight:800;letter-spacing:-.045em;color:var(--tx)}
+.cl{color:#82918b;font-family:'DM Sans',sans-serif;font-weight:700;font-size:10px;letter-spacing:.11em}
+.sg{gap:9px}
+.sb{background:#f5f8f6;border:1px solid #e8efeb;border-radius:13px;padding:11px 12px}
+.sbl{font-family:'DM Sans',sans-serif;color:#7b8b84;font-size:10px;font-weight:650;letter-spacing:.015em}
+.sbv{font-family:'Manrope','DM Sans',sans-serif;letter-spacing:-.045em}
+.mes-vigente-banner{border-radius:20px;overflow:hidden}
+.mes-vigente-titulo{font-family:'Manrope','DM Sans',sans-serif;font-weight:800;letter-spacing:-.055em}
+.geral-banner{border-radius:17px}
+
+/* Filtros, abas e botões */
+.tr-filter{gap:7px}
+.ft{background:#fff;border:1px solid #e3eae6;color:#65756e;box-shadow:none;font-weight:650;letter-spacing:-.01em}
+.ft::after{display:none}
+.ft.active{background:#e8f6ef;color:#087b4b;border:1px solid rgba(22,163,106,.24);box-shadow:inset 0 0 0 1px rgba(22,163,106,.04)}
+.btn{border-radius:13px;font-weight:700;letter-spacing:0;min-height:47px}
+.bp{background:var(--grad-green);color:#fff;box-shadow:var(--glow-green)}
+.bp:hover{filter:brightness(1.035);transform:translateY(-1px);box-shadow:0 10px 24px rgba(22,163,106,.22)}
+.bs{background:#f2f6f4;color:#24372f;border:1px solid #e1eae5}
+.bs:hover{background:#eaf2ed;border-color:#cbded2}
+.bg2btn{background:#fff;border-color:#e1e9e4;color:#607169;border-radius:12px;font-weight:650}
+.bg2btn:hover{background:#f5f8f6;border-color:#cbded2;color:#253b30}
+.btn:active{transform:scale(.985)}
+
+/* Modais e painéis */
+.ov,.ov-center{background:rgba(14,27,22,.42);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.pan,.pan-center{border:1px solid rgba(30,60,46,.10);border-radius:24px;background:#fff;box-shadow:0 24px 80px rgba(13,31,22,.22);color:var(--tx)}
+.pt{font-family:'Manrope','DM Sans',sans-serif;font-weight:800;letter-spacing:-.035em;color:var(--tx)}
+
+/* Listas, campos e feedback */
+.sg-card{background:#fff;border-radius:16px}
+.sg-card:not(.has-wp){background:linear-gradient(135deg,#fff,#f9fbfa)}
+.sg-card-name{font-family:'Manrope','DM Sans',sans-serif;color:var(--tx)}
+.empty{color:#84938e}
+input,select,textarea{accent-color:var(--g)}
+input[type=checkbox],input[type=radio]{accent-color:var(--g)}
+
+/* Microinterações discretas e acessíveis */
+@media(hover:hover) and (pointer:fine){
+  .btn,.bg2btn,.ni,.ft,.sg-card,.notif-btn{transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease,color .18s ease}
+}
+@media(max-width:420px){
+  .ac{padding-left:12px;padding-right:12px}
+  .card{padding:15px;border-radius:17px}
+  .sg{gap:7px}
+  .sb{padding:10px 9px}
+  .tr-filter{gap:5px}
+  .ft{padding:9px 3px;font-size:10px}
+  .auth-card{border-radius:22px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
 </body>
 </html>
 
