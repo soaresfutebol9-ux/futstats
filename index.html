@@ -4409,6 +4409,21 @@ body::before{
         ">
           <div style="padding:4px 0 6px">
 
+            <div id="pperfil-bk-wrap" style="border-bottom:1px solid rgba(160,130,255,.15)">
+              <button class="_cfg-item-btn" onclick="_cfgItemToggle('cfg-bk-body','cfg-bk-chevron');_bkData()" style="width:100%;display:flex;align-items:center;justify-content:space-between;background:none;border:none;padding:13px 16px;cursor:pointer;font-size:13px;font-weight:600;color:#000000;font-family:'DM Sans',sans-serif">
+                <span>💾 Backup e restauração</span><span id="cfg-bk-chevron" style="transition:transform .25s">▾</span>
+              </button>
+              <div id="cfg-bk-body" style="overflow:hidden;max-height:0">
+                <div style="padding:0 16px 14px">
+                  <div id="bk-data" style="font-size:11px;color:#666"></div>
+                  <button style="width:100%;margin-top:8px;padding:11px;border-radius:10px;border:1px solid rgba(160,130,255,.35);background:transparent;color:#7c3aed;font-weight:700;font-size:13px;cursor:pointer" onclick="_bkGerar('coletivo')">Criar backup coletivo</button>
+                  <button style="width:100%;margin-top:8px;padding:11px;border-radius:10px;border:1px solid rgba(160,130,255,.35);background:transparent;color:#7c3aed;font-weight:700;font-size:13px;cursor:pointer" onclick="_bkGerar('individual')">Criar backup individual</button>
+                  <div id="bk-status" style="font-size:12px;margin-top:8px;white-space:pre-line;word-break:break-word;color:#000"></div>
+                  <button id="bk-baixar" style="display:none;width:100%;margin-top:8px;padding:11px;border-radius:10px;border:1px solid rgba(160,130,255,.35);background:transparent;color:#7c3aed;font-weight:700;font-size:13px;cursor:pointer" onclick="_bkBaixar()">Baixar JSON</button>
+                </div>
+              </div>
+            </div>
+
             <!-- ── Item 1: Papel de parede ── -->
             <div id="pperfil-wp-wrap" style="border-bottom:1px solid rgba(160,130,255,.15)">
               <button class="_cfg-item-btn" onclick="_cfgItemToggle('cfg-wp-body','cfg-wp-chevron')" style="
@@ -19016,6 +19031,142 @@ input[type=checkbox],input[type=radio]{accent-color:var(--g)}
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 </style>
+<script>
+/* Backup FutStats v1 — somente leitura: nenhuma gravação no Firestore.
+   Importador: dados.<entidade> guarda documentos brutos, com o ID original como chave.
+   {__tipo:'timestamp'|'geopoint'|'ref'|'numero'} são tipos especiais. Associar contas só por UID.
+   integridade.sha256 = SHA-256 de JSON.stringify(dados). */
+(function(){
+const FS='https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+const AU='https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+const VERSAO_APP='2026-12-30';
+let ultimo=null, ocupado=false;
+
+function enc(v){
+  if(v===null||typeof v!=='object') return (typeof v==='number'&&!isFinite(v))?{__tipo:'numero',valor:String(v)}:v;
+  if(typeof v.toDate==='function') return {__tipo:'timestamp',seconds:v.seconds,nanoseconds:v.nanoseconds};
+  if(typeof v.latitude==='number'&&typeof v.isEqual==='function') return {__tipo:'geopoint',lat:v.latitude,lng:v.longitude};
+  if(typeof v.path==='string'&&v.firestore) return {__tipo:'ref',path:v.path};
+  if(Array.isArray(v)) return v.map(enc);
+  const o={}; for(const k in v) if(v[k]!==undefined) o[k]=enc(v[k]); return o;
+}
+async function sha(txt){
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(txt));
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function partidasDe(g){
+  const l=[];
+  (function andar(v){
+    if(!v||typeof v!=='object') return;
+    if(!Array.isArray(v)&&('player' in v)&&('date' in v)) return void l.push(v);
+    Object.values(v).forEach(andar);
+  })({a:g.matches,h:g.historico});
+  return l;
+}
+
+async function gerar(tipo){
+  const F=await import(FS), A=await import(AU);
+  const user=A.getAuth().currentUser, gid=window.groupId;
+  if(!user||!gid) throw new Error('Entre na conta e abra um grupo.');
+  const db=F.getFirestore(), falhas=[], avisos=[];
+  // direto do servidor: cache offline não pode virar "backup completo"
+  const ler=async(col,id)=>{
+    const s=await F.getDocFromServer(F.doc(db,col,id));
+    return s.exists()?enc(s.data()):null;
+  };
+  const grupo=await ler('groups',gid);
+  if(!grupo) throw new Error('Grupo não encontrado.');
+  const membros=grupo.members||[];
+  const adm=grupo.createdBy||(membros[0]&&membros[0].uid);
+  if(tipo==='coletivo'&&adm!==user.uid) throw new Error('Somente o administrador pode gerar o backup coletivo.');
+  const dados={}, resumo={}, pendentes=[];
+
+  if(tipo==='coletivo'){
+    dados.grupos={[gid]:grupo};
+    dados.participantes={}; dados.futids={};
+    const partidas=partidasDe(grupo);
+    const uids=new Set([adm,...membros.map(m=>m.uid),...partidas.map(p=>p.uid)].filter(Boolean));
+    let conquistas=0;
+    for(const uid of uids){
+      try{
+        const u=await ler('users',uid);
+        if(!u){ pendentes.push({uid,motivo:'sem documento de usuário'}); continue; }
+        const c=(u.conquistasDesbloqueadas||{})[gid]||{};
+        conquistas+=Object.keys(c).length;
+        dados.participantes[uid]={displayName:u.displayName??null,photo:u.photo??null,futId:u.futId??null,
+          membroAtual:membros.some(m=>m.uid===uid),conquistasDesbloqueadas:{[gid]:c}};
+        if(u.futId){
+          const f=await ler('futids',u.futId);
+          if(f) dados.futids[u.futId]=f; else avisos.push('FutID sem registro: '+u.futId);
+        }
+      }catch(e){ falhas.push({item:'users/'+uid,erro:e.code||e.message}); }
+    }
+    const semUid=[...new Set(partidas.filter(p=>!p.uid).map(p=>p.player||p.name))];
+    semUid.forEach(nome=>pendentes.push({uid:null,nome,motivo:'registros sem UID'}));
+    Object.assign(resumo,{participantes:membros.length,registrosDePartida:partidas.length,
+      mesesNoHistorico:Object.keys(grupo.historico||{}).length,conquistas,pendentes:pendentes.length});
+  }else{
+    const u=await ler('users',user.uid);
+    if(!u) throw new Error('Perfil não encontrado.');
+    // conquistas do grupo administrado já vão no coletivo
+    if(adm===user.uid&&u.conquistasDesbloqueadas) delete u.conquistasDesbloqueadas[gid];
+    dados.usuarios={[user.uid]:u};
+    const prefs={};
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(!/firebase|token|auth|session|senha|password/i.test(k)) prefs[k]=localStorage.getItem(k);
+    }
+    dados.preferenciasDoAparelho=prefs;
+    Object.assign(resumo,{perfil:1,preferencias:Object.keys(prefs).length});
+  }
+
+  const completo=!falhas.length;
+  const arq={formato:'futstats-backup',versaoEsquema:1,versaoApp:VERSAO_APP,exportadoEm:new Date().toISOString(),
+    tipo,escopo:{grupoId:gid,uidExportador:user.uid},completo,
+    relacionamentos:'groups.members[].uid, groups.createdBy e partidas[].uid apontam para participantes/{uid}; futids/{id}.uid aponta para a conta; conquistasDesbloqueadas é indexado por grupoId',
+    resumo,pendentes,falhas,avisos,
+    integridade:{algoritmo:'SHA-256',sha256:await sha(JSON.stringify(dados))},dados};
+  const texto=JSON.stringify(arq);
+  const volta=JSON.parse(texto);
+  if(await sha(JSON.stringify(volta.dados))!==arq.integridade.sha256) throw new Error('Falha na validação de integridade.');
+  return {arq,texto,nome:`futstats-backup-${tipo}-${gid}-${arq.exportadoEm.slice(0,19).replace(/:/g,'-')}${completo?'':'-PARCIAL'}.json`};
+}
+
+const el=id=>document.getElementById(id);
+const chave=()=>'futstats-ultimo-backup-'+window.groupId;
+window._bkData=function(){
+  let d={}; try{ d=JSON.parse(localStorage.getItem(chave()))||{}; }catch(e){}
+  const f=t=>d[t]?new Date(d[t]).toLocaleString('pt-BR'):'—';
+  el('bk-data').textContent=`Coletivo: ${f('coletivo')} · Individual: ${f('individual')}`;
+};
+window._bkGerar=async function(tipo){
+  if(ocupado) return; ocupado=true; ultimo=null;
+  const st=el('bk-status'); el('bk-baixar').style.display='none'; st.textContent='Exportando…';
+  try{
+    ultimo=await gerar(tipo);
+    const a=ultimo.arq;
+    st.textContent=(a.completo?'✓ Concluído':`⚠ PARCIAL: ${a.falhas.length} falha(s): ${a.falhas.map(f=>f.item).join(', ')}`)
+      +'\n'+Object.entries(a.resumo).map(([k,v])=>k+': '+v).join(' · ')
+      +`\n${(new Blob([ultimo.texto]).size/1048576).toFixed(2)} MB`;
+    el('bk-baixar').style.display='';
+  }catch(e){ st.textContent='Erro: '+(e.message||e); }
+  ocupado=false;
+};
+window._bkBaixar=function(){
+  if(!ultimo) return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([ultimo.texto],{type:'application/json'}));
+  a.download=ultimo.nome; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  if(ultimo.arq.completo) try{
+    const d=JSON.parse(localStorage.getItem(chave()))||{};
+    d[ultimo.arq.tipo]=ultimo.arq.exportadoEm;
+    localStorage.setItem(chave(),JSON.stringify(d)); window._bkData();
+  }catch(e){}
+};
+window._bkTeste=gerar;
+})();
+</script>
 </body>
 </html>
 
